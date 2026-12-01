@@ -59,8 +59,49 @@ elseif(WIN32)
   target_link_libraries(screenshot PRIVATE user32 gdi32 msimg32 shell32)
 
 elseif(UNIX AND NOT APPLE)
+  # A plain Wayland client drawn with cairo: no toolkit, so it starts in
+  # about a millisecond.
   find_package(PkgConfig REQUIRED)
-  pkg_check_modules(SHOT_LINUX REQUIRED IMPORTED_TARGET gtk4 gtk4-layer-shell-0)
-  add_executable(screenshot screenshot_linux.c)
-  target_link_libraries(screenshot PRIVATE PkgConfig::SHOT_LINUX)
+  find_package(Threads REQUIRED)
+  pkg_check_modules(SHOT_LINUX REQUIRED IMPORTED_TARGET
+    wayland-client xkbcommon cairo)
+  find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+
+  # Vendored, since distros don't all ship them (ext-image-copy-capture needs
+  # wayland-protocols 1.37, layer-shell comes from wlr-protocols). Some are
+  # only here because another protocol refers to one of their interfaces:
+  # ext-foreign-toplevel-list (capture sources), xdg-shell (layer-shell
+  # popups) and tablet (cursor-shape).
+  set(SHOT_PROTOCOLS
+    cursor-shape-v1
+    ext-foreign-toplevel-list-v1
+    ext-image-capture-source-v1
+    ext-image-copy-capture-v1
+    tablet-v2
+    wlr-layer-shell-unstable-v1
+    xdg-output-unstable-v1
+    xdg-shell)
+  set(SHOT_PROTOCOL_SOURCES)
+  foreach(name IN LISTS SHOT_PROTOCOLS)
+    set(xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${name}.xml)
+    set(header ${CMAKE_CURRENT_BINARY_DIR}/${name}-client-protocol.h)
+    set(code ${CMAKE_CURRENT_BINARY_DIR}/${name}-protocol.c)
+    add_custom_command(OUTPUT ${header}
+      COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${header}
+      DEPENDS ${xml})
+    add_custom_command(OUTPUT ${code}
+      COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${code}
+      DEPENDS ${xml})
+    list(APPEND SHOT_PROTOCOL_SOURCES ${header} ${code})
+  endforeach()
+
+  add_executable(screenshot
+    screenshot_linux.c
+    screenshot_linux_capture.c
+    screenshot_linux_marks.c
+    screenshot_linux_toolbar.c
+    ${SHOT_PROTOCOL_SOURCES})
+  target_include_directories(screenshot PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+  target_link_libraries(screenshot PRIVATE
+    PkgConfig::SHOT_LINUX Threads::Threads m)
 endif()

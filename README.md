@@ -1,6 +1,6 @@
 # Screenshot
 
-A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS** (Objective-C/Cocoa), and **Linux Wayland/COSMIC** (C/GTK4 + layer-shell). It darkens the desktop, provides an intuitive selection interface with clipboard integration, and can be launched from the tray, menu bar, or COSMIC panel applet.
+A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS** (Objective-C/Cocoa), and **Linux Wayland/COSMIC** (C/Wayland + cairo, no toolkit). It darkens the desktop, provides an intuitive selection interface with clipboard integration, and can be launched from the tray, menu bar, or COSMIC panel applet.
 
 ## Features
 
@@ -26,6 +26,17 @@ A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS**
 | **Drag handles**                                      | Resize the selection       |
 | **Enter** or **Cmd+C** (macOS) / **Ctrl+C** (Windows) | Copy to clipboard and exit |
 | **Esc** or **Right-click**                            | Cancel and exit            |
+
+### Annotations (Linux)
+
+Once there is a selection, a tool bar appears beside it with **Pointer**, **Pen**, and **Arrow**, plus a **Copy** button below it. Pen and Arrow show a color bar above the selection. Drawings are included in the copied image.
+
+| Action                         | Result                                                 |
+| ------------------------------ | ------------------------------------------------------ |
+| **Drag** (Pen)                 | Draw freehand                                          |
+| **Drag** (Arrow)               | Draw an arrow, pointing where the drag ends            |
+| **Ctrl+Z** / **Ctrl+Shift+Z**  | Undo / redo a drawing                                  |
+| **Esc**                        | Cancel the drawing in progress, then back to Pointer, then exit |
 
 ### System Tray (Windows) / Menu Bar (macOS)
 
@@ -105,10 +116,11 @@ Or double-click `screenshot.app` in Finder.
 
 - **CMake**
 - **pkg-config**
-- **GTK4**
-- **gtk4-layer-shell**
+- **wayland-client** and **wayland-scanner** (e.g. `libwayland-dev` and `libwayland-bin`)
+- **xkbcommon**
+- **cairo**
 - **wl-clipboard**
-- An XDG desktop portal screenshot backend such as **COSMIC**
+- A compositor with `zwlr_layer_shell_v1` and `ext-image-copy-capture-v1`, such as **COSMIC**, sway, or Hyprland
 
 #### Build
 
@@ -128,6 +140,8 @@ cargo build --release --manifest-path cosmic-applet/Cargo.toml
 ```bash
 install -Dm755 build-linux/screenshot ~/.local/bin/screenshot
 ```
+
+Bind `screenshot` to Print Screen. It's a plain Wayland client with no toolkit, so it starts in about a millisecond and nothing runs between screenshots. Pressing the key again while the overlay is open does nothing.
 
 For the COSMIC panel applet, also install:
 
