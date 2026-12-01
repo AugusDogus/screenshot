@@ -95,9 +95,9 @@ jobs:
           sudo apt-get install -y \
             cmake \
             pkg-config \
-            libgtk-4-dev \
-            libgtk4-layer-shell-dev \
-            libglib2.0-dev \
+            libwayland-dev \
+            libwayland-bin \
+            libxkbcommon-dev \
             libcairo2-dev
 
       - name: Install Rust toolchain

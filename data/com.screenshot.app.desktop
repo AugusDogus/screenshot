@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Screenshot
-Comment=Region screenshot (portal + overlay)
+Comment=Region screenshot with drawing tools
 Exec=screenshot
 Icon=camera-photo-symbolic
 Categories=Graphics;
