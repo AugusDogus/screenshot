@@ -1,6 +1,6 @@
 # Screenshot
 
-A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS** (Objective-C/Cocoa), and **Linux Wayland/COSMIC** (C/Wayland + cairo, no toolkit). It darkens the desktop, provides an intuitive selection interface with clipboard integration, and can be launched from the tray, menu bar, or COSMIC panel applet.
+A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS** (Objective-C/Cocoa), and **Linux Wayland/COSMIC** (C/Wayland + cairo, no toolkit). It darkens the desktop, lets you drag out a selection and copy it to the clipboard, and can be launched from the tray, menu bar, or COSMIC panel applet.
 
 ## Features
 
@@ -8,12 +8,12 @@ A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS**
 - **Selection Movement**: Drag inside the selection to move it
 - **Resize Handles**: Drag handles to resize (handles flip when crossing sides)
 - **Clipboard Integration**: Copy selection to clipboard with Enter or Cmd+C (macOS) / Ctrl+C (Windows)
-- **Easy Exit**: Cancel/exit with Esc or right-click
-- **System Tray / Menu Bar**: Always accessible via tray icon (Windows) or menu bar (macOS)
+- **Cancel**: Esc or right-click
+- **System Tray / Menu Bar**: Launch from the tray icon (Windows) or menu bar (macOS)
 - **COSMIC Applet**: Launch from the COSMIC panel on Linux
 - **Global Hotkey**:
-  - **Windows**: PrintScreen key triggers screenshot overlay instantly
-  - **macOS**: Cmd+Shift+4 triggers screenshot overlay
+  - **Windows**: PrintScreen opens the overlay
+  - **macOS**: Cmd+Shift+4 opens the overlay
 
 ## Usage
 
