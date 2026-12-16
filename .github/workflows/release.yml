@@ -40,7 +40,8 @@ jobs:
         id: stage
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
+          # branch names can hold slashes, which file names can't
+          $tag = "${{ github.ref_name }}" -replace '/', '-'
           $exeName = "screenshot-$tag-${{ matrix.arch }}.exe"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item "build/screenshot.exe" "dist/$exeName"
@@ -72,7 +73,7 @@ jobs:
       - name: Stage app bundle
         id: stage
         run: |
-          tag="${{ github.ref_name }}"
+          tag="${GITHUB_REF_NAME//\//-}"
           zipName="screenshot-${tag}-macos-${{ matrix.arch }}.zip"
           mkdir -p dist
           cd build
@@ -101,7 +102,7 @@ jobs:
             libcairo2-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.85.0
+        uses: dtolnay/rust-toolchain@1.90.0
 
       - name: Configure
         run: cmake -B build-linux -DCMAKE_BUILD_TYPE=Release
@@ -115,7 +116,7 @@ jobs:
       - name: Stage Linux bundle
         id: stage
         run: |
-          tag="${{ github.ref_name }}"
+          tag="${GITHUB_REF_NAME//\//-}"
           tarName="screenshot-${tag}-linux-x86_64.tar.gz"
           root="dist/screenshot-${tag}-linux-x86_64"
           mkdir -p "$root/bin" "$root/share/applications"
