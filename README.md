@@ -29,14 +29,17 @@ A small, fast region screenshot overlay for **Windows** (C/Win32/GDI), **macOS**
 
 ### Annotations (Linux)
 
-Once there is a selection, a tool bar appears beside it with **Pointer**, **Pen**, and **Arrow**, plus a **Copy** button below it. Pen and Arrow show a color bar above the selection. Drawings are included in the copied image.
+Once there is a selection, a tool bar appears beside it with **Pointer**, **Pen**, **Highlighter**, **Line**, **Arrow**, and **Box**, then buttons for the current thickness (small, medium, large) and color, plus a **Copy** button below it. Clicking either of those opens its choices; picking one closes them. Drawings are included in the copied image.
 
 | Action                         | Result                                                 |
 | ------------------------------ | ------------------------------------------------------ |
 | **Drag** (Pen)                 | Draw freehand                                          |
+| **Drag** (Highlighter)         | Draw a wide, translucent freehand stroke               |
+| **Drag** (Line)                | Draw a straight line                                   |
 | **Drag** (Arrow)               | Draw an arrow, pointing where the drag ends            |
+| **Drag** (Box)                 | Draw a rounded rectangle outline                       |
 | **Ctrl+Z** / **Ctrl+Shift+Z**  | Undo / redo a drawing                                  |
-| **Esc**                        | Cancel the drawing in progress, then back to Pointer, then exit |
+| **Esc**                        | Cancel the drawing in progress, then close the open choices, then back to Pointer, then exit |
 
 ### System Tray (Windows) / Menu Bar (macOS)
 

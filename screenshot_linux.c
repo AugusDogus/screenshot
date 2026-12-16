@@ -102,7 +102,9 @@ typedef struct {
   HandleId active_handle;
 
   Tool tool;
+  Thickness thickness;
   int color; /* index into PALETTE */
+  Popover popover;
   MarkList marks;
   MarkList undone; /* the last one is redone first */
   ButtonId hover;
@@ -334,11 +336,12 @@ static void current_bars(BarLayout *layout) {
   IRect n = sel_to_irect(ov->sel);
   if (n.w < MIN_SEL_SIZE || n.h < MIN_SEL_SIZE)
     return;
-  bars_layout(layout, n, selection_monitor(n), ov->tool);
+  bars_layout(layout, n, selection_monitor(n), ov->popover);
 }
 
 static ToolbarState toolbar_state(void) {
-  return (ToolbarState){app.ov.tool, app.ov.color, app.ov.hover};
+  return (ToolbarState){app.ov.tool, app.ov.thickness, app.ov.color,
+                        app.ov.popover, app.ov.hover};
 }
 
 /* ---- buffers and frames ---- */
@@ -705,21 +708,36 @@ static void finish_with_copy(void) {
 
 /* ---- drawing ---- */
 
-static void drawing_begin(DPoint at) {
-  Rgb color = PALETTE[app.ov.color];
-  Mark m;
-  switch (app.ov.tool) {
-  case TOOL_PEN:
-    if (!mark_pen(color, at, &m))
-      return;
-    break;
-  case TOOL_ARROW:
-    m = mark_arrow(color, at);
-    break;
+/* What a drawing tool draws; false for the pointer. */
+static bool tool_mark_kind(Tool tool, MarkKind *out) {
+  switch (tool) {
   case TOOL_POINTER:
-  default:
-    return;
+    return false;
+  case TOOL_PEN:
+    *out = MARK_PEN;
+    return true;
+  case TOOL_HIGHLIGHTER:
+    *out = MARK_HIGHLIGHT;
+    return true;
+  case TOOL_LINE:
+    *out = MARK_LINE;
+    return true;
+  case TOOL_ARROW:
+    *out = MARK_ARROW;
+    return true;
+  case TOOL_BOX:
+    *out = MARK_BOX;
+    return true;
   }
+  return false;
+}
+
+static void drawing_begin(DPoint at) {
+  MarkKind kind;
+  Mark m;
+  if (!tool_mark_kind(app.ov.tool, &kind) ||
+      !mark_new(kind, PALETTE[app.ov.color], app.ov.thickness, at, &m))
+    return;
   if (!marks_push(&app.ov.marks, m)) {
     mark_clear(&m);
     return;
@@ -819,6 +837,9 @@ static void select_tool(Tool tool) {
 }
 
 static void press_button(ButtonId id) {
+  /* popovers close on any choice; their own button toggles them */
+  Popover was_open = app.ov.popover;
+  app.ov.popover = POPOVER_NONE;
   switch (id) {
   case BTN_NONE:
     return;
@@ -828,17 +849,37 @@ static void press_button(ButtonId id) {
   case BTN_PEN:
     select_tool(TOOL_PEN);
     return;
+  case BTN_HIGHLIGHTER:
+    select_tool(TOOL_HIGHLIGHTER);
+    return;
+  case BTN_LINE:
+    select_tool(TOOL_LINE);
+    return;
   case BTN_ARROW:
     select_tool(TOOL_ARROW);
+    return;
+  case BTN_BOX:
+    select_tool(TOOL_BOX);
+    return;
+  case BTN_THICKNESS:
+    if (was_open != POPOVER_THICKNESS)
+      app.ov.popover = POPOVER_THICKNESS;
+    redraw_all();
+    return;
+  case BTN_SWATCH:
+    if (was_open != POPOVER_COLORS)
+      app.ov.popover = POPOVER_COLORS;
+    redraw_all();
     return;
   case BTN_COPY:
     finish_with_copy();
     return;
   default:
-    if (id >= BTN_COLOR_FIRST && id < BTN_COLOR_FIRST + PALETTE_LEN) {
+    if (id >= BTN_THICKNESS_FIRST && id < BTN_COLOR_FIRST)
+      app.ov.thickness = (Thickness)(id - BTN_THICKNESS_FIRST);
+    else if (id >= BTN_COLOR_FIRST && id < BTN_COLOR_FIRST + PALETTE_LEN)
       app.ov.color = id - BTN_COLOR_FIRST;
-      redraw_all();
-    }
+    redraw_all();
     return;
   }
 }
@@ -856,6 +897,12 @@ static void on_left_press(DPoint p) {
   }
   if (bars_near(&bars, gx, gy))
     return;
+  /* a click away from an open popover only closes it */
+  if (ov->popover != POPOVER_NONE) {
+    ov->popover = POPOVER_NONE;
+    redraw_all();
+    return;
+  }
 
   if (ov->tool != TOOL_POINTER) {
     drawing_begin(p);
@@ -968,6 +1015,9 @@ static void on_key(xkb_keysym_t sym) {
     /* one step at a time, it would be a shame to lose what was drawn */
     if (app.ov.drag == DRAG_DRAWING) {
       drawing_cancel();
+      redraw_all();
+    } else if (app.ov.popover != POPOVER_NONE) {
+      app.ov.popover = POPOVER_NONE;
       redraw_all();
     } else if (app.ov.tool != TOOL_POINTER) {
       select_tool(TOOL_POINTER);
@@ -1494,6 +1544,7 @@ int main(void) {
 
   app.running = true;
   app.ov.hover = BTN_NONE;
+  app.ov.thickness = THICKNESS_MEDIUM;
   if (!start())
     return 1;
   while (app.running && wl_display_dispatch(app.display) >= 0)

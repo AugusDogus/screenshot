@@ -61,20 +61,23 @@ static IRect place_bar(BarSide side, IRect sel, IRect mon, int w, int h,
   return r;
 }
 
-static void bars_add(BarLayout *layout, BarSide side, bool vertical,
-                     const ButtonId *ids, int count, IRect sel, IRect mon) {
-  if (layout->count >= MAX_BARS || count > BAR_MAX_BUTTONS)
-    return;
+static void bar_size(bool vertical, const ButtonId *ids, int count, int *w,
+                     int *h) {
   int along = 0;
   for (int i = 0; i < count; i++)
     along += (vertical ? BTN_SIZE : button_width(ids[i])) + (i ? BAR_GAP : 0);
-  int w = vertical ? BTN_SIZE : along;
-  int h = vertical ? along : BTN_SIZE;
+  *w = vertical ? BTN_SIZE : along;
+  *h = vertical ? along : BTN_SIZE;
+}
 
-  Bar *bar = &layout->bars[layout->count];
-  bar->frame = place_bar(side, sel, mon, w, h, layout);
+static Bar *bar_push(BarLayout *layout, IRect frame, bool vertical,
+                     const ButtonId *ids, int count) {
+  if (layout->count >= MAX_BARS || count > BAR_MAX_BUTTONS)
+    return NULL;
+  Bar *bar = &layout->bars[layout->count++];
+  bar->frame = frame;
   bar->count = count;
-  int x = bar->frame.x, y = bar->frame.y;
+  int x = frame.x, y = frame.y;
   for (int i = 0; i < count; i++) {
     IRect r = {x, y, button_width(ids[i]), BTN_SIZE};
     bar->buttons[i] = (Button){ids[i], r};
@@ -83,25 +86,69 @@ static void bars_add(BarLayout *layout, BarSide side, bool vertical,
     else
       x += r.w + BAR_GAP;
   }
-  layout->count++;
+  return bar;
 }
 
-void bars_layout(BarLayout *layout, IRect sel, IRect mon, Tool tool) {
-  static const ButtonId tools[] = {BTN_POINTER, BTN_PEN, BTN_ARROW};
+static Bar *bars_add(BarLayout *layout, BarSide side, bool vertical,
+                     const ButtonId *ids, int count, IRect sel, IRect mon) {
+  int w, h;
+  bar_size(vertical, ids, count, &w, &h);
+  return bar_push(layout, place_bar(side, sel, mon, w, h, layout), vertical,
+                  ids, count);
+}
+
+/* A column of `count` choices from `first` beside the tools, ending level
+ * with the `opener` button, on whichever side has room. */
+static void add_popover(BarLayout *layout, const Bar *tools, ButtonId opener,
+                        ButtonId first, int count, IRect mon) {
+  ButtonId ids[BAR_MAX_BUTTONS];
+  if (count > BAR_MAX_BUTTONS)
+    return;
+  for (int i = 0; i < count; i++)
+    ids[i] = (ButtonId)(first + i);
+  IRect anchor = tools->frame;
+  for (int i = 0; i < tools->count; i++) {
+    if (tools->buttons[i].id == opener)
+      anchor = tools->buttons[i].rect;
+  }
+  int w, h;
+  bar_size(true, ids, count, &w, &h);
+  IRect f = tools->frame;
+  IRect r = {f.x + f.w + BAR_GAP, anchor.y + anchor.h - h, w, h};
+  if (r.x + r.w > mon.x + mon.w)
+    r.x = f.x - BAR_GAP - w;
+  bar_push(layout, clamp_into(r, mon), true, ids, count);
+}
+
+void bars_layout(BarLayout *layout, IRect sel, IRect mon, Popover popover) {
+  static const ButtonId tools[TOOLS_LEN] = {
+      BTN_POINTER, BTN_PEN,       BTN_HIGHLIGHTER, BTN_LINE,
+      BTN_ARROW,   BTN_BOX,       BTN_THICKNESS,   BTN_SWATCH};
   static const ButtonId actions[] = {BTN_COPY};
-  ButtonId colors[PALETTE_LEN];
-  for (int i = 0; i < PALETTE_LEN; i++)
-    colors[i] = (ButtonId)(BTN_COLOR_FIRST + i);
 
   layout->count = 0;
-  bars_add(layout, SIDE_RIGHT, true, tools, (int)LEN(tools), sel, mon);
-  if (tool != TOOL_POINTER)
-    bars_add(layout, SIDE_TOP, false, colors, PALETTE_LEN, sel, mon);
+  Bar *tool_bar =
+      bars_add(layout, SIDE_RIGHT, true, tools, TOOLS_LEN, sel, mon);
   bars_add(layout, SIDE_BOTTOM, false, actions, (int)LEN(actions), sel, mon);
+  if (!tool_bar)
+    return;
+  /* last, so it's drawn over the others and gets clicks first */
+  switch (popover) {
+  case POPOVER_NONE:
+    break;
+  case POPOVER_THICKNESS:
+    add_popover(layout, tool_bar, BTN_THICKNESS, BTN_THICKNESS_FIRST,
+                THICKNESS_LEN, mon);
+    break;
+  case POPOVER_COLORS:
+    add_popover(layout, tool_bar, BTN_SWATCH, BTN_COLOR_FIRST, PALETTE_LEN,
+                mon);
+    break;
+  }
 }
 
 ButtonId bars_button_at(const BarLayout *layout, int x, int y) {
-  for (int i = 0; i < layout->count; i++) {
+  for (int i = layout->count - 1; i >= 0; i--) {
     const Bar *bar = &layout->bars[i];
     for (int j = 0; j < bar->count; j++) {
       if (rect_contains(bar->buttons[j].rect, x, y))
@@ -128,12 +175,24 @@ static bool button_selected(ButtonId id, ToolbarState st) {
     return st.tool == TOOL_POINTER;
   case BTN_PEN:
     return st.tool == TOOL_PEN;
+  case BTN_HIGHLIGHTER:
+    return st.tool == TOOL_HIGHLIGHTER;
+  case BTN_LINE:
+    return st.tool == TOOL_LINE;
   case BTN_ARROW:
     return st.tool == TOOL_ARROW;
+  case BTN_BOX:
+    return st.tool == TOOL_BOX;
+  case BTN_THICKNESS:
+    return st.popover == POPOVER_THICKNESS;
+  case BTN_SWATCH:
+    return st.popover == POPOVER_COLORS;
   case BTN_COPY:
   case BTN_NONE:
     return false;
   default:
+    if (id < BTN_COLOR_FIRST)
+      return (Thickness)(id - BTN_THICKNESS_FIRST) == st.thickness;
     return id - BTN_COLOR_FIRST == st.color;
   }
 }
@@ -199,8 +258,27 @@ static void fill_polygon(cairo_t *cr, const DPoint *pts, size_t count) {
   cairo_fill(cr);
 }
 
+static void draw_color_dot(cairo_t *cr, Rgb c) {
+  cairo_arc(cr, 0.5, 0.5, 0.47, 0, 2 * M_PI);
+  cairo_set_source_rgb(cr, c.r, c.g, c.b);
+  cairo_fill_preserve(cr);
+  /* so the dark ones can be seen */
+  cairo_set_source_rgba(cr, 0.5, 0.5, 0.5, 0.8);
+  cairo_set_line_width(cr, 0.06);
+  cairo_stroke(cr);
+}
+
+/* A stroke as thick, relative to the others, as one of that thickness. */
+static void draw_thickness(cairo_t *cr, Thickness t) {
+  cairo_set_line_width(cr, mark_width(MARK_PEN, t) * 0.035);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+  cairo_move_to(cr, 0.15, 0.5);
+  cairo_line_to(cr, 0.85, 0.5);
+  cairo_stroke(cr);
+}
+
 /* Draws in a unit square. */
-static void draw_icon(cairo_t *cr, ButtonId id) {
+static void draw_icon(cairo_t *cr, ButtonId id, ToolbarState st) {
   static const DPoint pointer[] = {{0.24, 0.04}, {0.24, 0.84}, {0.43, 0.67},
                                    {0.56, 0.95}, {0.69, 0.89}, {0.56, 0.62},
                                    {0.80, 0.60}};
@@ -209,6 +287,11 @@ static void draw_icon(cairo_t *cr, ButtonId id) {
       {0.17, 0.64}, {0.61, 0.20}, {0.80, 0.39}, {0.36, 0.83}};
   static const DPoint pen_cap[] = {
       {0.66, 0.15}, {0.75, 0.06}, {0.94, 0.25}, {0.85, 0.34}};
+  /* pointing along +x from the origin, the tip cut at an angle */
+  static const DPoint marker_tip[] = {
+      {0.00, -0.02}, {0.14, -0.12}, {0.14, 0.12}, {0.00, 0.12}};
+  static const DPoint marker_body[] = {
+      {0.18, -0.16}, {0.70, -0.16}, {0.70, 0.16}, {0.18, 0.16}};
 
   switch (id) {
   case BTN_POINTER:
@@ -219,23 +302,48 @@ static void draw_icon(cairo_t *cr, ButtonId id) {
     fill_polygon(cr, pen_body, LEN(pen_body));
     fill_polygon(cr, pen_cap, LEN(pen_cap));
     break;
+  case BTN_HIGHLIGHTER:
+    cairo_save(cr);
+    /* the mark it leaves, ending at the tip */
+    cairo_set_source_rgba(cr, 0.93, 0.93, 0.93, 0.45);
+    cairo_rectangle(cr, 0.0, 0.70, 0.46, 0.26);
+    cairo_fill(cr);
+    cairo_restore(cr);
+    cairo_save(cr);
+    cairo_translate(cr, 0.40, 0.66);
+    cairo_rotate(cr, -M_PI / 4);
+    fill_polygon(cr, marker_tip, LEN(marker_tip));
+    fill_polygon(cr, marker_body, LEN(marker_body));
+    cairo_restore(cr);
+    break;
+  case BTN_LINE:
+    cairo_set_line_width(cr, 0.12);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_move_to(cr, 0.12, 0.88);
+    cairo_line_to(cr, 0.88, 0.12);
+    cairo_stroke(cr);
+    break;
   case BTN_ARROW:
-    draw_arrow(cr, (DPoint){0.1, 0.9}, (DPoint){0.9, 0.1}, 0.12);
+    draw_arrow(cr, (DPoint){0.1, 0.9}, (DPoint){0.92, 0.08}, 0.11);
+    break;
+  case BTN_BOX:
+    draw_box(cr, (DPoint){0.08, 0.2}, (DPoint){0.92, 0.8}, 0.11);
+    break;
+  case BTN_THICKNESS:
+    draw_thickness(cr, st.thickness);
+    break;
+  case BTN_SWATCH:
+    draw_color_dot(cr, PALETTE[st.color]);
     break;
   case BTN_COPY:
   case BTN_NONE:
     break;
-  default: {
-    Rgb c = PALETTE[id - BTN_COLOR_FIRST];
-    cairo_arc(cr, 0.5, 0.5, 0.47, 0, 2 * M_PI);
-    cairo_set_source_rgb(cr, c.r, c.g, c.b);
-    cairo_fill_preserve(cr);
-    /* so the dark ones can be seen */
-    cairo_set_source_rgba(cr, 0.5, 0.5, 0.5, 0.8);
-    cairo_set_line_width(cr, 0.06);
-    cairo_stroke(cr);
+  default:
+    if (id < BTN_COLOR_FIRST)
+      draw_thickness(cr, (Thickness)(id - BTN_THICKNESS_FIRST));
+    else
+      draw_color_dot(cr, PALETTE[id - BTN_COLOR_FIRST]);
     break;
-  }
   }
 }
 
@@ -252,7 +360,7 @@ static void draw_button(cairo_t *cr, const Button *b, ToolbarState st) {
   cairo_save(cr);
   cairo_translate(cr, r.x + icon_margin, r.y + icon_margin);
   cairo_scale(cr, r.w - 2 * icon_margin, r.h - 2 * icon_margin);
-  draw_icon(cr, b->id);
+  draw_icon(cr, b->id, st);
   cairo_restore(cr);
 }
 
